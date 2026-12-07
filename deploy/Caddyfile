@@ -1,0 +1,15 @@
+# Caddy gets and renews the HTTPS certificate for your domain by itself.
+# setup.sh replaces YOUR_DOMAIN with your domain and copies this to /etc/caddy/Caddyfile.
+#
+# No access log on purpose: admin links carry the admin key in the address.
+
+YOUR_DOMAIN {
+	encode zstd gzip
+
+	# Built files have a hash in their name, so browsers can keep them for a year.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# The poker server only listens on this machine; Caddy passes web and socket traffic to it.
+	reverse_proxy 127.0.0.1:3000
+}

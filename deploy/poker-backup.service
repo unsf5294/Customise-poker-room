@@ -1,0 +1,16 @@
+[Unit]
+Description=Back up the Poker Room database
+
+[Service]
+Type=oneshot
+User=poker
+Group=poker
+WorkingDirectory=/opt/poker-room
+EnvironmentFile=/etc/poker-room.env
+Environment=BACKUP_DIR=/var/lib/poker-room/backups
+Environment=KEEP=14
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning deploy/backup.mjs
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/poker-room

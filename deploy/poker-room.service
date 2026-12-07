@@ -1,0 +1,28 @@
+[Unit]
+Description=Poker Room server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=poker
+Group=poker
+WorkingDirectory=/opt/poker-room
+# HOST_PASSWORD, DATA_DIR, PORT and HOST live here (readable by root only).
+EnvironmentFile=/etc/poker-room.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning --import tsx src/server/index.ts
+Restart=always
+RestartSec=3
+# Give open games a moment to save before a restart.
+TimeoutStopSec=10
+
+# Hardening: the app can only write to its data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/poker-room
+
+[Install]
+WantedBy=multi-user.target

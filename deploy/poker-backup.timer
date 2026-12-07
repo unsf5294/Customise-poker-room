@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly Poker Room backup (04:00 Hong Kong time)
+
+[Timer]
+OnCalendar=*-*-* 20:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

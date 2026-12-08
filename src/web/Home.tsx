@@ -1,135 +1,12 @@
-// Start page: the host creates a game, or lists and closes the games on the server, with the host password.
-import { useState } from "react";
+// Start page. Players: open the host's link, or try the practice game.
+// Host: sign in once with the host password, then every game on the server is a card with its
+// links and controls, and "New game" opens a short form.
+import { useCallback, useEffect, useState } from "react";
 import type { Variant } from "../engine/evaluate.ts";
-import { DEFAULT_SETTINGS, standardLevels } from "../shared/protocol.ts";
+import { DEFAULT_SETTINGS } from "../shared/protocol.ts";
 import { useLang } from "./i18n.tsx";
 import { Logo } from "./Logo.tsx";
 import { CopyButton } from "./Side.tsx";
-
-interface Saved { gameId: string; adminPath: string; createdAt: number }
-const loadSaved = (): Saved[] => { try { return JSON.parse(localStorage.getItem("poker.hosted") ?? "[]"); } catch { return []; } };
-
-export function Home() {
-  const { t, lang, setLang } = useLang();
-  const [password, setPassword] = useState("");
-  const [s, setS] = useState({ ...DEFAULT_SETTINGS });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const [made, setMade] = useState<Saved | null>(null);
-  const [saved, setSaved] = useState(loadSaved);
-  const [tab, setTab] = useState<"new" | "manage">("new");
-  const num = (k: keyof typeof s) => (e: React.ChangeEvent<HTMLInputElement>) => setS({ ...s, [k]: Number(e.target.value) });
-
-  const create = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr("");
-    try {
-      const r = await fetch("/api/games", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password, settings: s }),
-      });
-      const body = await r.json();
-      if (!r.ok) { setErr(r.status === 401 ? t("wrongPassword") : body.error ?? "Error"); return; }
-      const g = { gameId: body.gameId, adminPath: body.adminPath, createdAt: Date.now() };
-      const list = [g, ...saved].slice(0, 20);
-      try { localStorage.setItem("poker.hosted", JSON.stringify(list)); } catch { /* ignore */ }
-      setSaved(list);
-      setMade(g);
-    } catch {
-      setErr(t("reconnecting"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const playerUrl = (id: string) => `${location.origin}/g/${id}`;
-  return (
-    <div className="home">
-      <header className="topbar">
-        <strong className="brand"><Logo size={26} /><span>{t("appName")}</span></strong>
-        <div className="spacer" />
-        <button className="btn sm" onClick={() => setLang(lang === "en" ? "zh" : "en")}>{t("language")}</button>
-      </header>
-      <main className="home-main">
-        <h1>{t("homeTitle")}</h1>
-        <p className="lede">{t("homeLede")}</p>
-        <a className="practice-link" href="/g/practice">
-          <strong>{t("practiceTitle")}</strong>
-          <span>{t("practiceLede")}</span>
-        </a>
-        <div className="tabs home-tabs" role="tablist">
-          <button role="tab" className={tab === "new" ? "on" : ""} aria-selected={tab === "new"} onClick={() => setTab("new")}>{t("newGame")}</button>
-          <button role="tab" className={tab === "manage" ? "on" : ""} aria-selected={tab === "manage"} onClick={() => setTab("manage")}>{t("manageGames")}</button>
-        </div>
-        {tab === "manage" ? (
-          <Manage password={password} setPassword={setPassword} onClosed={id => {
-            const list = saved.filter(g => g.gameId !== id);
-            try { localStorage.setItem("poker.hosted", JSON.stringify(list)); } catch { /* ignore */ }
-            setSaved(list);
-          }} />
-        ) : made ? (
-          <section className="panel made-links">
-            <div className="link-row"><span className="label">{t("playerLink")}</span><code>{playerUrl(made.gameId)}</code><CopyButton text={playerUrl(made.gameId)} /></div>
-            <div className="link-row"><span className="label">{t("adminLink")}</span><code>{location.origin + made.adminPath}</code><CopyButton text={location.origin + made.adminPath} /></div>
-            <p className="warn-text">{t("adminWarn")}</p>
-            <a className="btn primary" href={made.adminPath}>{t("openAdmin")}</a>
-          </section>
-        ) : (
-          <form className="panel form" onSubmit={create}>
-            <label>{t("hostPassword")}<input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" /></label>
-            <label>{t("game")}
-              <select value={s.variant} onChange={e => setS({ ...s, variant: e.target.value as Variant, maxSeats: e.target.value === "PLO5" ? Math.min(9, s.maxSeats) : s.maxSeats })}>
-                <option value="NLH">{t("nlh")}</option>
-                <option value="PLO4">{t("plo4")}</option>
-                <option value="PLO5">{t("plo5")}</option>
-              </select>
-            </label>
-            <label>{t("modeLabel")}
-              <select value={s.mode} onChange={e => setS({ ...s, mode: e.target.value as typeof s.mode })}>
-                <option value="cash">{t("cashGame")}</option>
-                <option value="tournament">{t("sitAndGo")}</option>
-              </select>
-            </label>
-            {s.mode === "cash" ? (
-              <div className="grid2">
-                <label>{t("smallBlind")}<input type="number" min={1} value={s.smallBlind} onChange={num("smallBlind")} /></label>
-                <label>{t("bigBlind")}<input type="number" min={1} value={s.bigBlind} onChange={num("bigBlind")} /></label>
-                <label>{t("anteLabel")}<input type="number" min={0} value={s.ante} onChange={num("ante")} /></label>
-                <label>{t("seats")}<input type="number" min={2} max={s.variant === "PLO5" ? 9 : 10} value={s.maxSeats} onChange={num("maxSeats")} /></label>
-                <label>{t("buyIn")}<input type="number" min={1} value={s.defaultBuyIn} onChange={num("defaultBuyIn")} /></label>
-                <label>{t("actionTime")}<input type="number" min={5} max={600} value={s.actionTime} onChange={num("actionTime")} /></label>
-              </div>
-            ) : (
-              <div className="grid2">
-                <label>{t("startingStack")}<input type="number" min={1} value={s.tournament.startingStack}
-                  onChange={e => setS({ ...s, tournament: { ...s.tournament, startingStack: Number(e.target.value) } })} /></label>
-                <label>{t("minutesCol")} / {t("levelCol")}<input type="number" min={1} max={240} value={s.tournament.levels[0].minutes}
-                  onChange={e => setS({ ...s, tournament: { ...s.tournament, levels: standardLevels(Number(e.target.value) || 10) } })} /></label>
-                <label>{t("seats")}<input type="number" min={2} max={s.variant === "PLO5" ? 9 : 10} value={s.maxSeats} onChange={num("maxSeats")} /></label>
-                <label>{t("actionTime")}<input type="number" min={5} max={600} value={s.actionTime} onChange={num("actionTime")} /></label>
-              </div>
-            )}
-            {err && <p className="error">{err}</p>}
-            <button className="btn primary" disabled={busy}>{busy ? t("creating") : t("create")}</button>
-          </form>
-        )}
-        {tab === "new" && saved.length > 0 && (
-          <section className="panel">
-            <h2>{t("yourGames")}</h2>
-            <ul className="games">
-              {saved.map(g => (
-                <li key={g.gameId}>
-                  <a href={g.adminPath}>{g.gameId}</a>
-                  <span className="hint">{new Date(g.createdAt).toLocaleString()}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </main>
-    </div>
-  );
-}
 
 interface GameRow {
   gameId: string; adminPath: string; createdAt: number; updatedAt: number;
@@ -137,69 +14,251 @@ interface GameRow {
   seated: number; hands: number; paused: boolean; finished: boolean; watching: number;
 }
 
-function Manage({ password, setPassword, onClosed }: { password: string; setPassword(p: string): void; onClosed(id: string): void }) {
-  const { t } = useLang();
+// The host password is kept for this browser tab only, so the host types it once per visit.
+const PW_KEY = "poker.hostpw";
+const loadPw = () => { try { return sessionStorage.getItem(PW_KEY) ?? ""; } catch { return ""; } };
+const savePw = (pw: string) => { try { if (pw) sessionStorage.setItem(PW_KEY, pw); else sessionStorage.removeItem(PW_KEY); } catch { /* ignore */ } };
+
+export function Home() {
+  const { t, lang, setLang } = useLang();
+  const [password, setPassword] = useState(loadPw);
   const [games, setGames] = useState<GameRow[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  const call = async (url: string) => {
-    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password }) });
+  const call = useCallback(async (url: string, extra: object = {}, pw = password) => {
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw, ...extra }) });
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(r.status === 401 ? t("wrongPassword") : body.error ?? "Error");
+    if (!r.ok) throw Object.assign(new Error(r.status === 401 ? t("wrongPassword") : body.error ?? "Error"), { status: r.status });
     return body;
-  };
-  const load = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  }, [password, t]);
+
+  const load = useCallback(async (pw = password) => {
     setBusy(true);
     setErr("");
-    try { setGames((await call("/api/manage/games")).games); }
-    catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
-    finally { setBusy(false); }
-  };
+    try {
+      const list = (await call("/api/manage/games", {}, pw)).games as GameRow[];
+      setGames(list.sort((a, b) => b.updatedAt - a.updatedAt));
+      savePw(pw);
+    } catch (x) {
+      setErr(x instanceof Error ? x.message : String(x));
+      if ((x as { status?: number }).status === 401) { savePw(""); setGames(null); }
+    } finally { setBusy(false); }
+  }, [call, password]);
+
+  // Signed in earlier in this tab: show the games straight away.
+  useEffect(() => { if (password) void load(password); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const signOut = () => { savePw(""); setPassword(""); setGames(null); setErr(""); };
+
+  return (
+    <div className="home">
+      <header className="topbar">
+        <strong className="brand"><Logo size={26} /><span>{t("appName")}</span></strong>
+        <div className="spacer" />
+        {games && <button className="btn sm ghost" onClick={signOut}>{t("signOut")}</button>}
+        <button className="btn sm" onClick={() => setLang(lang === "en" ? "zh" : "en")}>{t("language")}</button>
+      </header>
+      <main className={`home-main ${games ? "wide" : ""}`}>
+        {!games ? (
+          <>
+            <h1>{t("homeTitle")}</h1>
+            <div className="home-split">
+              <section className="panel home-card">
+                <h2>{t("playerSide")}</h2>
+                <p className="hint">{t("playerSideLede")}</p>
+                <a className="btn primary big" href="/practice">{t("practiceBtn")}</a>
+                <p className="hint">{t("practiceLede")}</p>
+              </section>
+              <form className="panel form home-card" onSubmit={e => { e.preventDefault(); void load(); }}>
+                <h2>{t("hostSide")}</h2>
+                <p className="hint">{t("hostSideLede")}</p>
+                <label>{t("hostPassword")}<input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" /></label>
+                {err && <p className="error">{err}</p>}
+                <button className="btn primary" disabled={busy}>{t("signIn")}</button>
+              </form>
+            </div>
+          </>
+        ) : (
+          <Dashboard games={games} busy={busy} err={err} call={call} reload={() => load()}
+            setGames={setGames} />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Dashboard({ games, busy, err, call, reload, setGames }: {
+  games: GameRow[]; busy: boolean; err: string;
+  call(url: string, extra?: object): Promise<Record<string, unknown>>;
+  reload(): void;
+  setGames(f: (g: GameRow[] | null) => GameRow[] | null): void;
+}) {
+  const { t } = useLang();
+  const [creating, setCreating] = useState(false);
+  const [made, setMade] = useState<{ gameId: string; adminPath: string } | null>(null);
+  const [error, setError] = useState("");
+
   const close = async (id: string) => {
     if (!confirm(t("closeConfirm", { id }))) return;
-    setBusy(true);
     try {
       await call(`/api/manage/games/${id}/close`);
-      onClosed(id);
       setGames(g => g?.filter(x => x.gameId !== id) ?? null);
+      if (made?.gameId === id) setMade(null);
+    } catch (x) { setError(x instanceof Error ? x.message : String(x)); }
+  };
+
+  return (
+    <>
+      <div className="dash-head">
+        <h1>{t("yourGames")} <span className="count">{games.length}</span></h1>
+        <div className="spacer" />
+        <button className="btn sm ghost" disabled={busy} onClick={reload}>{t("refresh")}</button>
+        <button className="btn primary" onClick={() => { setCreating(true); setMade(null); }}>+ {t("newGame")}</button>
+      </div>
+      {(err || error) && <p className="error">{err || error}</p>}
+
+      {creating && (
+        <NewGame call={call} onCancel={() => setCreating(false)} onMade={g => {
+          setCreating(false);
+          setMade(g);
+          reload();
+        }} />
+      )}
+      {made && <MadeLinks made={made} onClose={() => setMade(null)} />}
+
+      {games.length === 0 && !creating && <p className="hint empty">{t("noGames")}</p>}
+      <ul className="game-cards">
+        {games.map(g => <GameCard key={g.gameId} g={g} fresh={made?.gameId === g.gameId} onClose={() => close(g.gameId)} />)}
+      </ul>
+      <p className="hint">{t("manageLede")}</p>
+      <a className="practice-link" href="/practice">
+        <strong>{t("practiceTitle")}</strong>
+        <span>{t("practiceLede")}</span>
+      </a>
+    </>
+  );
+}
+
+function statusOf(g: GameRow): { key: "statusFinished" | "statusPaused" | "statusRunning" | "statusWaiting"; cls: string } {
+  if (g.finished) return { key: "statusFinished", cls: "" };
+  if (g.paused) return { key: "statusPaused", cls: "warn" };
+  if (g.seated >= 2 && g.hands > 0) return { key: "statusRunning", cls: "good" };
+  return { key: "statusWaiting", cls: "" };
+}
+
+function ago(ms: number, lang: string) {
+  const s = Math.round((ms - Date.now()) / 1000);
+  const rtf = new Intl.RelativeTimeFormat(lang === "zh" ? "zh-CN" : "en", { numeric: "auto" });
+  if (Math.abs(s) < 60) return rtf.format(s, "second");
+  if (Math.abs(s) < 3600) return rtf.format(Math.round(s / 60), "minute");
+  if (Math.abs(s) < 86400) return rtf.format(Math.round(s / 3600), "hour");
+  return rtf.format(Math.round(s / 86400), "day");
+}
+
+function GameCard({ g, fresh, onClose }: { g: GameRow; fresh: boolean; onClose(): void }) {
+  const { t, lang } = useLang();
+  const st = statusOf(g);
+  const player = `${location.origin}/g/${g.gameId}`;
+  const key = g.adminPath.split("key=")[1] ?? "";
+  const kind = `${t(g.variant === "NLH" ? "nlh" : g.variant === "PLO4" ? "plo4" : "plo5")} · ${
+    g.mode === "cash" ? `${t("cashGame")} ${g.smallBlind}/${g.bigBlind}` : t("sitAndGo")}`;
+  return (
+    <li className={`game-card ${fresh ? "fresh" : ""}`}>
+      <div className="game-card-top">
+        <strong className="game-id">{g.gameId}</strong>
+        <span className={`pill ${st.cls}`}>{t(st.key)}</span>
+      </div>
+      <div className="game-kind">{kind}</div>
+      <div className="hint">
+        {t("seatedN", { n: g.seated })} · {t("handsN", { n: g.hands })} · {t("watchingN", { n: g.watching })} · {t("lastActive")} {ago(g.updatedAt, lang)}
+      </div>
+      <div className="game-card-actions">
+        <a className="btn sm primary" href={g.adminPath}>{t("openAdmin")}</a>
+        <CopyButton text={player} label={t("copyPlayerLink")} />
+        <a className="btn sm ghost" href={`/api/games/${g.gameId}/ledger.csv?key=${key}`}>{t("downloadCsv")}</a>
+        <span className="spacer" />
+        <button className="btn sm danger" onClick={onClose}>{t("closeGame")}</button>
+      </div>
+    </li>
+  );
+}
+
+function MadeLinks({ made, onClose }: { made: { gameId: string; adminPath: string }; onClose(): void }) {
+  const { t } = useLang();
+  const player = `${location.origin}/g/${made.gameId}`;
+  const admin = location.origin + made.adminPath;
+  return (
+    <section className="panel made-links">
+      <div className="dash-head"><h2>{t("gameReady", { id: made.gameId })}</h2><div className="spacer" /><button className="btn sm ghost" onClick={onClose}>✕</button></div>
+      <div className="link-row"><span className="label">{t("playerLink")}</span><code>{player}</code><CopyButton text={player} /></div>
+      <div className="link-row"><span className="label">{t("adminLink")}</span><code>{admin}</code><CopyButton text={admin} /></div>
+      <p className="warn-text">{t("adminWarn")}</p>
+      <a className="btn primary" href={made.adminPath}>{t("openAdmin")}</a>
+    </section>
+  );
+}
+
+function NewGame({ call, onCancel, onMade }: {
+  call(url: string, extra?: object): Promise<Record<string, unknown>>;
+  onCancel(): void;
+  onMade(g: { gameId: string; adminPath: string }): void;
+}) {
+  const { t } = useLang();
+  const [s, setS] = useState({ ...DEFAULT_SETTINGS });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const num = (k: keyof typeof s) => (e: React.ChangeEvent<HTMLInputElement>) => setS({ ...s, [k]: Number(e.target.value) });
+  const maxSeats = s.variant === "PLO5" ? 9 : 10;
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr("");
+    try {
+      const body = await call("/api/games", { settings: s });
+      onMade({ gameId: String(body.gameId), adminPath: String(body.adminPath) });
     } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
     finally { setBusy(false); }
   };
-  const kind = (g: GameRow) => `${t(g.variant === "NLH" ? "nlh" : g.variant === "PLO4" ? "plo4" : "plo5")} · ${
-    g.mode === "cash" ? `${t("cashGame")} ${g.smallBlind}/${g.bigBlind}` : t("sitAndGo")}`;
 
   return (
-    <section className="panel form manage">
-      <p className="hint">{t("manageLede")}</p>
-      <form className="manage-login" onSubmit={load}>
-        <label>{t("hostPassword")}<input type="password" value={password} onChange={e => setPassword(e.target.value)} required autoComplete="current-password" /></label>
-        <button className="btn primary" disabled={busy}>{games ? t("refresh") : t("showGames")}</button>
-      </form>
-      {err && <p className="error">{err}</p>}
-      {games && games.length === 0 && <p className="hint">{t("noGames")}</p>}
-      {games && games.length > 0 && (
-        <ul className="manage-list">
-          {games.map(g => (
-            <li key={g.gameId}>
-              <div className="manage-main">
-                <strong>{g.gameId}</strong> <span>{kind(g)}</span>
-                <div className="hint">
-                  {t("seatedN", { n: g.seated })} · {t("handsN", { n: g.hands })} · {t("watchingN", { n: g.watching })}
-                  {g.paused && ` · ${t("pausedShort")}`}{g.finished && ` · ${t("tourneyOver")}`}
-                  {" · "}{t("lastActive")} {new Date(g.updatedAt).toLocaleString()}
-                </div>
-              </div>
-              <div className="manage-actions">
-                <a className="btn sm" href={g.adminPath}>{t("openAdmin")}</a>
-                <a className="btn sm ghost" href={`/api/games/${g.gameId}/ledger.csv?key=${g.adminPath.split("key=")[1]}`}>{t("downloadCsv")}</a>
-                <button className="btn sm danger" disabled={busy} onClick={() => close(g.gameId)}>{t("closeGame")}</button>
-              </div>
-            </li>
-          ))}
-        </ul>
+    <form className="panel form new-game" onSubmit={create}>
+      <div className="dash-head"><h2>{t("newGame")}</h2><div className="spacer" /><button type="button" className="btn sm ghost" onClick={onCancel}>✕</button></div>
+      <div className="seg" role="radiogroup" aria-label={t("modeLabel")}>
+        {(["cash", "tournament"] as const).map(m => (
+          <button key={m} type="button" role="radio" aria-checked={s.mode === m} className={s.mode === m ? "on" : ""}
+            onClick={() => setS({ ...s, mode: m })}>{t(m === "cash" ? "cashGame" : "sitAndGo")}</button>
+        ))}
+      </div>
+      <div className="seg" role="radiogroup" aria-label={t("game")}>
+        {(["NLH", "PLO4", "PLO5"] as const).map(v => (
+          <button key={v} type="button" role="radio" aria-checked={s.variant === v} className={s.variant === v ? "on" : ""}
+            onClick={() => setS({ ...s, variant: v, maxSeats: v === "PLO5" ? Math.min(9, s.maxSeats) : s.maxSeats })}>
+            {t(v === "NLH" ? "nlh" : v === "PLO4" ? "plo4" : "plo5")}
+          </button>
+        ))}
+      </div>
+      {s.mode === "cash" ? (
+        <div className="grid2">
+          <label>{t("smallBlind")}<input type="number" min={1} value={s.smallBlind} onChange={num("smallBlind")} /></label>
+          <label>{t("bigBlind")}<input type="number" min={1} value={s.bigBlind} onChange={num("bigBlind")} /></label>
+          <label>{t("buyIn")}<input type="number" min={1} value={s.defaultBuyIn} onChange={num("defaultBuyIn")} /></label>
+          <label>{t("seats")}<input type="number" min={2} max={maxSeats} value={s.maxSeats} onChange={num("maxSeats")} /></label>
+        </div>
+      ) : (
+        <>
+          <div className="grid2">
+            <label>{t("startingStack")}<input type="number" min={1} value={s.tournament.startingStack}
+              onChange={e => setS({ ...s, tournament: { ...s.tournament, startingStack: Number(e.target.value) } })} /></label>
+            <label>{t("seats")}<input type="number" min={2} max={maxSeats} value={s.maxSeats} onChange={num("maxSeats")} /></label>
+          </div>
+          <p className="hint">{t("levelsFixed")}</p>
+        </>
       )}
-    </section>
+      <p className="hint">{t("moreInSettings")}</p>
+      {err && <p className="error">{err}</p>}
+      <button className="btn primary" disabled={busy}>{busy ? t("creating") : t("create")}</button>
+    </form>
   );
 }

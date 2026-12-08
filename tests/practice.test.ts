@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { basicDecide, hasDraw, madeStrength, startingGroup } from "../src/engine/bot.ts";
 import { Hand } from "../src/engine/hand.ts";
+import { stackedDeck } from "./helpers.ts";
 import type { Legal } from "../src/engine/hand.ts";
 import { PRACTICE, Room } from "../src/server/room.ts";
 import { viewFor } from "../src/server/view.ts";
@@ -34,12 +35,51 @@ describe("big blind ante", () => {
     expect(hand.p(2).allIn).toBe(true);
   });
 
+  it("the ante is dead money in the main pot, never a side pot of its own (hand 27)", () => {
+    // 0 button, 1 SB, 2 BB, 3 UTG. UTG raises, BB calls; BB bets the river, UTG raises, BB calls and loses.
+    const deck = stackedDeck(0, { 0: h("Kc 9d"), 1: h("7s Ts"), 2: h("2h 3h"), 3: h("6s 8s") }, h("Js 2d Ks Kd 9s"));
+    const hand = new Hand({
+      variant: "NLH", smallBlind: 15, bigBlind: 30, ante: 30, bbAnte: true, button: 0, deck,
+      players: [0, 1, 2, 3].map(seat => ({ seat, id: `p${seat}`, stack: 3000 })),
+    });
+    hand.act(3, { type: "raise", to: 60 }); hand.act(0, { type: "fold" }); hand.act(1, { type: "fold" }); hand.act(2, { type: "call" });
+    for (let i = 0; i < 2; i++) { hand.act(2, { type: "check" }); hand.act(3, { type: "check" }); }
+    hand.act(2, { type: "raise", to: 30 }); hand.act(3, { type: "raise", to: 368 }); hand.act(2, { type: "call" });
+    expect(hand.result!.payouts).toEqual({ 3: 901 });
+    expect(hand.result!.pots).toHaveLength(1);
+  });
+
+  it("a player all in for less than a big blind can still win the whole ante", () => {
+    // UTG (seat 3) is all in for 20; the BB checks; UTG wins the main pot: 20 + 20 + SB 15 + ante 30.
+    const deck = stackedDeck(0, { 0: h("7c 2d"), 1: h("8c 3d"), 2: h("9c 4d"), 3: h("As Ah") }, h("Kd Qs 5h 6c Jd"));
+    const hand = new Hand({
+      variant: "NLH", smallBlind: 15, bigBlind: 30, ante: 30, bbAnte: true, button: 0, deck,
+      players: [{ seat: 0, id: "a", stack: 1000 }, { seat: 1, id: "b", stack: 1000 }, { seat: 2, id: "c", stack: 1000 }, { seat: 3, id: "d", stack: 20 }],
+    });
+    expect(hand.pots(true)).toEqual([{ amount: 30, eligible: [0, 1, 2, 3] }]);
+    hand.act(3, { type: "call" }); hand.act(0, { type: "fold" }); hand.act(1, { type: "fold" }); hand.act(2, { type: "check" });
+    expect(hand.result!.payouts).toEqual({ 3: 85 });
+    expect(hand.p(2).stack).toBe(950); // the uncalled 10 of its blind comes back; the ante does not
+  });
+
+  it("a short big blind fills the blind first, and the ante it did post goes to the main pot", () => {
+    // BB (seat 2) has 40: blind 30, ante 10. UTG calls, others fold, BB loses at showdown.
+    const deck = stackedDeck(0, { 0: h("7c 2d"), 1: h("8c 3d"), 2: h("9c 4d"), 3: h("As Ah") }, h("Kd Qs 5h 6c Jd"));
+    const hand = new Hand({
+      variant: "NLH", smallBlind: 15, bigBlind: 30, ante: 30, bbAnte: true, button: 0, deck,
+      players: [{ seat: 0, id: "a", stack: 1000 }, { seat: 1, id: "b", stack: 1000 }, { seat: 2, id: "c", stack: 40 }, { seat: 3, id: "d", stack: 1000 }],
+    });
+    hand.act(3, { type: "call" }); hand.act(0, { type: "fold" }); hand.act(1, { type: "fold" });
+    expect(hand.result!.payouts).toEqual({ 3: 85 }); // 30 + 30 + 15 + 10: the BB is knocked out, keeping nothing
+  });
+
   it("the default Sit & Go levels", () => {
     const L = standardLevels();
     expect(L.map(l => [l.smallBlind, l.bigBlind, l.ante])).toEqual([
       [10, 20, 0], [15, 30, 0], [15, 30, 30], [20, 40, 40], [25, 50, 50], [30, 60, 60],
-      [35, 70, 70], [40, 80, 80], [50, 100, 100], [60, 120, 120], [75, 150, 150],
+      [35, 70, 70], [40, 80, 80], [50, 100, 100], [60, 120, 120], [75, 150, 150], [150, 300, 300], [300, 600, 600],
     ]);
+    expect(L.map(l => l.minutes)).toEqual([3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 20, 20]);
   });
 });
 
@@ -74,13 +114,13 @@ describe("basic strategy bot", () => {
   });
 });
 
-describe("practice table", () => {
+describe("practice game", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it("has 2 bots that wait for a person, seats people at once, and plays", () => {
+  it("is a 3-seat table with 2 bots that wait for the person, seats them at once, and plays", () => {
     const room = Room.practice();
-    expect(room.settings.maxSeats).toBe(9);
+    expect(room.settings.maxSeats).toBe(3);
     expect(room.players.filter(p => p.bot).map(p => p.seat)).toEqual(PRACTICE.bots);
     vi.advanceTimersByTime(30_000);
     expect(room.hand).toBeNull(); // bots alone do not play
@@ -104,10 +144,12 @@ describe("practice table", () => {
     expect(room.handNumber).toBeGreaterThanOrEqual(6);
     expect(room.ledger).toEqual([]); // play chips: nothing recorded
 
-    // Leave for good: the seat is freed and the bots stop.
-    room.disconnect(me.id);
-    vi.advanceTimersByTime(PRACTICE.idleMs + 60_000);
-    expect(room.players.some(p => p.id === me.id)).toBe(false);
+    // Sitting out stops the bots.
+    room.setSittingOut(me.id, true);
+    for (let i = 0; i < 200 && room.handLive; i++) {
+      if (room.hand!.actor === 0) room.act(me.id, { type: "fold" });
+      vi.advanceTimersByTime(500);
+    }
     const n = room.handNumber;
     vi.advanceTimersByTime(60_000);
     expect(room.handNumber).toBe(n);

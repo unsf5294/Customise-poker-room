@@ -2,7 +2,7 @@
 // The room (server) feeds it actions and reads its state.
 import { type Card, shuffledDeck } from "./cards.ts";
 import { type HandValue, type Variant, bestHand, holeCount, isOmaha } from "./evaluate.ts";
-import { buildPots, clockwiseFrom, splitPot } from "./pots.ts";
+import { buildPots, clockwiseFrom, type Pot, splitPot } from "./pots.ts";
 
 export type Street = "preflop" | "flop" | "turn" | "river";
 /** "runout": everyone is all in and the rest of the board is dealt one street at a time (see dealRunout). */
@@ -109,6 +109,8 @@ export class Hand {
   readonly bbSeat: number;
   readonly straddleSeat: number | null;
   readonly isBombPot: boolean;
+  /** Big blind ante actually posted (BB ante games): dead money for the main pot. */
+  bbAnteDead = 0;
   readonly runItTwiceAllowed: boolean;
   readonly stagedRunout: boolean;
   readonly players: HandPlayer[];
@@ -164,7 +166,11 @@ export class Hand {
       this.post(this.p(this.bbSeat), this.bb, "bb", true);
       if (this.straddleSeat != null) this.post(this.p(this.straddleSeat), this.bb * 2, "straddle", true);
       const bbp = this.p(this.bbSeat);
-      if (bbAnte && dead > 0 && bbp.stack > 0) this.post(bbp, dead, "ante", false);
+      if (bbAnte && dead > 0 && bbp.stack > 0) {
+        const before = bbp.total;
+        this.post(bbp, dead, "ante", false);
+        this.bbAnteDead = bbp.total - before;
+      }
       this.currentBet = this.straddleSeat != null ? this.bb * 2 : this.bb;
       this.minRaiseInc = this.currentBet;
       this.lastFullLevel = this.currentBet;
@@ -197,6 +203,23 @@ export class Hand {
   private get canActCount() { return this.players.filter(x => !x.folded && !x.allIn).length; }
   /** All chips in the middle, including bets on the current street. */
   get potTotal() { return this.players.reduce((s, x) => s + x.total, 0); }
+  /**
+   * Main pot and side pots (with `collectedOnly`, only chips from earlier streets).
+   * The big blind ante is dead money: it never makes a side pot of its own and always goes
+   * to the main pot, which every player still in can win, even one all in for less than a big blind.
+   */
+  pots(collectedOnly = false): Pot[] {
+    const pots = buildPots(this.players.map(x => ({
+      seat: x.seat,
+      amount: x.total - (collectedOnly ? x.streetBet : 0) - (x.seat === this.bbSeat ? this.bbAnteDead : 0),
+      folded: x.folded,
+    })));
+    if (this.bbAnteDead > 0) {
+      if (pots.length) pots[0].amount += this.bbAnteDead;
+      else pots.push({ amount: this.bbAnteDead, eligible: this.live.map(x => x.seat) });
+    }
+    return pots;
+  }
   /** Chips already collected into the pot from earlier streets. */
   get potCollected() { return this.players.reduce((s, x) => s + x.total - x.streetBet, 0); }
   get isOver() { return this.phase === "complete"; }
@@ -453,7 +476,7 @@ export class Hand {
     const live = this.live;
     const values: Record<number, HandValue[]> = {};
     for (const x of live) values[x.seat] = boards.map(b => bestHand(this.variant, x.hole, b));
-    const pots = buildPots(this.players.map(x => ({ seat: x.seat, amount: x.total, folded: x.folded })));
+    const pots = this.pots();
     const oddChipOrder = this.orderAfter(this.button);
     const payouts: Record<number, number> = {};
     const results: PotResult[] = [];

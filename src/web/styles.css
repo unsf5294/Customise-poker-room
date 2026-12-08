@@ -211,9 +211,13 @@ input[type="number"] { font-family: var(--f-num); font-variant-numeric: tabular-
   animation: bet-in 0.22s ease-out;
 }
 .bet.mine { --gap: calc(var(--sw) * 0.36); }
-.bet.no-chips { padding: 0.12em 0.2em; }
+/* Fixed spot per seat: the chips start at the bet point and the action word ends just before it,
+   so CALL, RAISE, CHECK and FOLD all sit in the same place whatever the amount. */
+.bet { transform: translate(0, -50%); }
+.bet.no-chips { padding: 0; background: none; min-height: 1.45em; }
 /* What the player did on this street, in front of them. */
 .bet-act {
+  position: absolute; right: calc(100% + 0.25em); top: 50%; translate: 0 -50%; white-space: nowrap;
   padding: 0.05em 0.5em; border-radius: 99px; font: 800 0.78em/1.45 var(--f-body); text-transform: uppercase; letter-spacing: 0.04em;
   background: #33415f; color: #fff;
 }
@@ -406,17 +410,8 @@ input[type="number"] { font-family: var(--f-num); font-variant-numeric: tabular-
 .game.stream .stream-toggle { opacity: 0; transition: opacity 0.2s; }
 .game.stream .topbar:hover .stream-toggle, .game.stream .stream-toggle:focus-visible { opacity: 1; }
 .game.stream .layout { grid-template-columns: minmax(0, 1fr); max-width: none; }
-.game.stream .hand-info { font-size: 2rem; color: var(--ink); }
-/* Stream text about twice the normal size, so it reads on a video. */
-.game.stream .topbar .brand { font-size: 1.6rem; }
-.game.stream .table { width: min(100%, calc((100vh - 230px) * 1.75)); }
-.game.stream .table > * { --sw: clamp(90px, 13cqw, 190px); }
-.game.stream .seat { font-size: clamp(14px, calc(var(--sw) * 0.16), 28px); }
-.game.stream .bet { font-size: clamp(16px, calc(var(--sw) * 0.15), 28px); }
-.game.stream .pot-total { font-size: clamp(1.4rem, 3.6cqw, 2.4rem); }
-.game.stream .pot-sum, .game.stream .side-pots { font-size: clamp(1.1rem, 2.6cqw, 1.8rem); }
-.game.stream .result, .game.stream .status { font-size: clamp(1.3rem, 3cqw, 2rem); }
-.game.stream .tourney-bar { font-size: 1.6rem; }
+.game.stream .table { width: min(100%, calc((100vh - 90px) * 1.7)); }
+.game.stream .hand-info { font-size: 1rem; color: var(--ink); }
 
 /* ---------- tournament & extras ---------- */
 .tourney-bar {
@@ -457,8 +452,14 @@ input.tiny { width: 64px; padding: 5px 7px; }
 }
 
 /* ---------- home ---------- */
-.home-main { width: min(640px, 100%); margin: 0 auto; padding: 28px 16px 40px; display: grid; gap: 16px; }
-.home-main h1 { font-size: clamp(1.6rem, 5vw, 2.2rem); }
+.home-main { width: min(760px, 100%); margin: 0 auto; padding: 28px 16px 40px; display: grid; gap: 16px; align-content: start; }
+.home-main.wide { width: min(980px, 100%); }
+.home-main h1 { font-size: clamp(1.5rem, 4.5vw, 2.1rem); margin: 0; }
+.home-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; align-items: start; }
+.home-card { display: grid; gap: 12px; padding: 18px; }
+.home-card h2 { margin: 0; font-size: 1.15rem; }
+.home-card .hint { margin: 0; }
+.btn.big { padding: 14px 18px; font-size: 1.02rem; text-align: center; text-decoration: none; }
 .lede { margin: 0; color: var(--muted); }
 .practice-link {
   display: grid; gap: 2px; padding: 12px 16px; border-radius: 12px; text-decoration: none; color: var(--ink);
@@ -468,23 +469,31 @@ input.tiny { width: 64px; padding: 5px 7px; }
 .practice-link span { color: var(--muted); font-size: 0.9rem; }
 .form { display: grid; gap: 14px; }
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
-.made-links { display: grid; gap: 12px; }
+.made-links { display: grid; gap: 12px; border-color: var(--accent-blue); }
+.made-links h2, .new-game h2, .new-game .hint { margin: 0; }
 .warn-text { margin: 0; color: var(--brass); font-size: 0.88rem; }
-.home-tabs { margin-bottom: 12px; }
-.manage-login { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
-.manage-login label { flex: 1; min-width: 180px; }
-.manage-list { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 8px; }
-.manage-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
-.manage-main { min-width: 0; display: grid; gap: 3px; }
-.manage-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Host dashboard: one card per game. */
+.dash-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dash-head .count { font-size: 0.6em; vertical-align: middle; padding: 2px 10px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.game-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.game-card { display: grid; gap: 6px; padding: 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.game-card.fresh { border-color: var(--accent-blue); box-shadow: 0 0 0 1px var(--accent-blue); }
+.game-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.game-id { font-family: var(--f-num); font-size: 1.1rem; letter-spacing: 0.04em; }
+.game-kind { font-weight: 600; }
+.game-card-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.game-card-actions .btn { text-decoration: none; }
+.hint.empty { text-align: center; padding: 24px 0; }
+.seg { display: flex; flex-wrap: wrap; gap: 0; border: 1.5px solid var(--line); border-radius: 10px; overflow: hidden; }
+.seg button { flex: 1; min-width: 110px; padding: 9px 10px; background: var(--bg); color: var(--muted); border: 0; border-right: 1px solid var(--line); font-weight: 600; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: rgb(47 123 255 / 0.18); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent-blue); }
 .blinds-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 .blinds-table th { text-align: left; color: var(--muted); font-weight: 600; padding: 4px 6px; position: sticky; top: 0; background: var(--surface); }
 .blinds-table td { padding: 5px 6px; border-top: 1px solid var(--line); }
 .blinds-table tr.past td { color: var(--muted); opacity: 0.6; }
 .blinds-table tr.now td { background: rgb(47 123 255 / 0.16); font-weight: 700; }
 .blinds-table .mini-tag { margin-left: 6px; }
-.games { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.games li { display: flex; gap: 12px; align-items: baseline; }
 
 /* ---------- narrower screens ---------- */
 @media (max-width: 1000px) {
@@ -506,7 +515,18 @@ input.tiny { width: 64px; padding: 5px 7px; }
   .center { padding: 0 5%; }
   .felt-title { top: 10%; font-size: clamp(15px, 6.4cqw, 30px); letter-spacing: 0.04em; }
   .felt-mark { bottom: 9%; font-size: clamp(14px, 6cqw, 26px); }
-  .card.md { width: clamp(30px, 13.4cqw, 56px); }
+  /* Smaller cards on phones so the board stays in view. */
+  .card.md { width: clamp(26px, 11.6cqw, 48px); }
+  .seat .card.sm { width: calc(var(--sw) * 0.33); }
+  .seat .card.lg { width: calc(var(--sw) * 0.4); }
+  .seat .hole.n4 .card.lg { width: calc(var(--sw) * 0.36); }
+  .seat .hole.n4 .card + .card.lg { margin-left: calc(var(--sw) * -0.15); }
+  .seat .hole.n5 .card.lg { width: calc(var(--sw) * 0.34); }
+  .seat .hole.n5 .card + .card.lg { margin-left: calc(var(--sw) * -0.17); }
+  .seat .hole.n4 .card.sm { width: calc(var(--sw) * 0.3); }
+  .seat .hole.n4 .card + .card.sm { margin-left: calc(var(--sw) * -0.12); }
+  .seat .hole.n5 .card.sm { width: calc(var(--sw) * 0.28); }
+  .seat .hole.n5 .card + .card.sm { margin-left: calc(var(--sw) * -0.13); }
   .foot .made { display: none; }
   .seat.mine .foot .made { display: inline; }
   .bet.mine { --gap: calc(var(--sw) * 0.3); }

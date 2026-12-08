@@ -157,7 +157,7 @@ function Approve({ label, amount, fixed, onApprove, onReject }: {
   );
 }
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, label }: { text: string; label?: string }) {
   const { t } = useLang();
   const [done, setDone] = useState(false);
   const copy = async () => {
@@ -175,5 +175,5 @@ export function CopyButton({ text }: { text: string }) {
     setDone(true);
     setTimeout(() => setDone(false), 1500);
   };
-  return <button type="button" className="btn sm" onClick={copy}>{done ? t("copied") : t("copy")}</button>;
+  return <button type="button" className="btn sm" onClick={copy}>{done ? t("copied") : label ?? t("copy")}</button>;
 }

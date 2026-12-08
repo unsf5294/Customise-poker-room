@@ -10,11 +10,17 @@ import { isMuted, play, setMuted, unlockAudio } from "./sounds.ts";
 import { HandInfo, Table } from "./Table.tsx";
 import { TourneyBar } from "./Tourney.tsx";
 import { useEquity } from "./useEquity.ts";
-import { saveToken, useGame } from "./useGame.ts";
+import { type GameConn, saveToken, useGame } from "./useGame.ts";
 
+/** A game on the server, over the network. */
 export function Game({ gameId, adminKey }: { gameId: string; adminKey: string | null }) {
-  const { t, lang, setLang, errorText } = useLang();
   const conn = useGame(gameId, adminKey);
+  return <GameView gameId={gameId} adminKey={adminKey} conn={conn} />;
+}
+
+/** The game screen, for a game on the server or the practice game running in this browser. */
+export function GameView({ gameId, adminKey, conn }: { gameId: string; adminKey: string | null; conn: GameConn }) {
+  const { t, lang, setLang, errorText } = useLang();
   const { view } = conn;
   const [sitAt, setSitAt] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);

@@ -1,7 +1,6 @@
 // Builds what one viewer is allowed to see. This is the only place hole cards leave the server:
 // a player gets their own cards, everyone else's only once shown; the host gets everything.
 import type { Card } from "../engine/cards.ts";
-import { buildPots } from "../engine/pots.ts";
 import type { HandView, SeatView, TableView, TournamentView } from "../shared/protocol.ts";
 import type { Room } from "./room.ts";
 import { levelAt } from "./tournament.ts";
@@ -42,7 +41,7 @@ export function viewFor(room: Room, viewer: Viewer): TableView {
 
   let hand: HandView | null = null;
   if (h) {
-    const collected = buildPots(h.players.map(x => ({ seat: x.seat, amount: x.total - x.streetBet, folded: x.folded })));
+    const collected = h.pots(true);
     const hs = room.handSettings ?? room.settings;
     hand = {
       number: room.handNumber,

@@ -4,7 +4,7 @@ import type { Variant } from "../engine/evaluate.ts";
 import { handName } from "../engine/names.ts";
 import type { HandRecord } from "../server/room.ts";
 import type { HandSummary } from "../server/store.ts";
-import { type BlindLevel, type Settings, standardLevels, type TableView } from "../shared/protocol.ts";
+import type { Settings, TableView } from "../shared/protocol.ts";
 import { Card } from "./Card.tsx";
 import type { Ask } from "./Controls.tsx";
 import { useLang } from "./i18n.tsx";
@@ -168,9 +168,7 @@ function SettingsForm({ view, ask }: { view: TableView; ask: Ask }) {
               onChange={e => editT({ startingStack: Number(e.target.value) })} />
           </label>
         </div>
-        <LevelsEditor levels={s.tournament.levels} current={view.tournament?.level ?? null}
-          onChange={levels => editT({ levels })} />
-        <p className="hint">{t("levelEdits")}</p>
+        <p className="hint">{t("levelsFixed")}</p>
       </>}
 
       <div className="row">
@@ -178,52 +176,6 @@ function SettingsForm({ view, ask }: { view: TableView; ask: Ask }) {
         {saved && <span className="hint ok">{t("saved")}</span>}
       </div>
     </form>
-  );
-}
-
-function LevelsEditor({ levels, current, onChange }: { levels: BlindLevel[]; current: number | null; onChange(l: BlindLevel[]): void }) {
-  const { t } = useLang();
-  const [minutes, setMinutes] = useState(String(levels[0]?.minutes ?? 10));
-  const set = (i: number, k: keyof BlindLevel, v: number) => onChange(levels.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
-  const add = () => {
-    const last = levels[levels.length - 1] ?? { smallBlind: 10, bigBlind: 20, ante: 0, minutes: 10 };
-    onChange([...levels, { ...last, smallBlind: last.smallBlind * 2, bigBlind: last.bigBlind * 2, ante: last.ante * 2 }]);
-  };
-  return (
-    <div className="levels">
-      <div className="row">
-        <strong>{t("levelsLabel")}</strong>
-        <span className="spacer" />
-        <button type="button" className="btn sm ghost" onClick={() => onChange(standardLevels(Number(minutes) || 10))}>{t("standardBlinds")}</button>
-        <span className="hint">{t("allMinutes")}</span>
-        <input className="tiny" type="number" min={1} max={240} value={minutes} onChange={e => setMinutes(e.target.value)} aria-label={t("minutesCol")} />
-        <button type="button" className="btn sm" onClick={() => onChange(levels.map(l => ({ ...l, minutes: Number(minutes) || l.minutes })))}>
-          {t("set")}
-        </button>
-      </div>
-      <table className="grid-table levels-table">
-        <thead>
-          <tr><th>{t("levelCol")}</th><th>{t("smallBlind")}</th><th>{t("bigBlind")}</th><th>{t("anteLabel")}</th><th>{t("minutesCol")}</th><th /></tr>
-        </thead>
-        <tbody>
-          {levels.map((l, i) => (
-            <tr key={i} className={current === i ? "current" : ""}>
-              <td className="num">{i + 1}</td>
-              {(["smallBlind", "bigBlind", "ante", "minutes"] as const).map(k => (
-                <td key={k}>
-                  <input type="number" min={k === "ante" ? 0 : 1} value={l[k]} onChange={e => set(i, k, Number(e.target.value))} aria-label={`${t("levelCol")} ${i + 1} ${t(k === "minutes" ? "minutesCol" : k === "ante" ? "anteLabel" : k)}`} />
-                </td>
-              ))}
-              <td>
-                <button type="button" className="btn sm ghost" disabled={levels.length <= 1} aria-label="remove"
-                  onClick={() => onChange(levels.filter((_, j) => j !== i))}>✕</button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <button type="button" className="btn sm" onClick={add}>{t("addLevel")}</button>
-    </div>
   );
 }
 

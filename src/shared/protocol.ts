@@ -51,19 +51,26 @@ export interface TournamentSettings {
   payouts: number[];
 }
 
-/** Standard blind structure (big blind ante from level 3; the last level lasts the rest of the game). The host can edit every level. */
-export function standardLevels(minutes = 10): BlindLevel[] {
+/**
+ * The Sit & Go blind structure (fixed; not editable): 3-minute levels with a big blind ante from
+ * level 3, then 150/300/300 for 20 minutes, then 300/600/600 for the rest of the game.
+ */
+export function standardLevels(): BlindLevel[] {
   const blinds: [number, number, number][] = [
     [10, 20, 0], [15, 30, 0], [15, 30, 30], [20, 40, 40], [25, 50, 50], [30, 60, 60],
     [35, 70, 70], [40, 80, 80], [50, 100, 100], [60, 120, 120], [75, 150, 150],
   ];
-  return blinds.map(([smallBlind, bigBlind, ante]) => ({ smallBlind, bigBlind, ante, minutes }));
+  return [
+    ...blinds.map(([smallBlind, bigBlind, ante]) => ({ smallBlind, bigBlind, ante, minutes: 3 })),
+    { smallBlind: 150, bigBlind: 300, ante: 300, minutes: 20 },
+    { smallBlind: 300, bigBlind: 600, ante: 600, minutes: 20 }, // last level: lasts the rest of the game
+  ];
 }
 
 export const DEFAULT_TOURNAMENT: TournamentSettings = {
   startingStack: 3000,
   buyIn: 0,
-  levels: standardLevels(10),
+  levels: standardLevels(),
   payouts: [50, 30, 20],
 };
 

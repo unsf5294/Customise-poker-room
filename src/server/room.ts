@@ -122,13 +122,15 @@ export const TIMING = {
 
 export const LIMITS = { players: 40, chat: 100, chatLength: 300, maxChips: 1e9 };
 
-/** The always-open practice table: its fixed id, settings, and how long a player may be gone before losing the seat. */
+/**
+ * The practice game: a private 3-seat table with 2 bots that runs entirely in the player's browser
+ * (the server only sends the page), for trying the app and checking a device before a real game.
+ */
 export const PRACTICE = {
   id: "practice",
-  bots: [2, 6],
-  idleMs: 90_000,
+  bots: [1, 2],
   settings: {
-    variant: "NLH", smallBlind: 10, bigBlind: 20, ante: 0, maxSeats: 9, defaultBuyIn: 2000,
+    variant: "NLH", smallBlind: 10, bigBlind: 20, ante: 0, maxSeats: 3, defaultBuyIn: 2000,
     actionTime: 30, timeBank: 30, mode: "cash",
   } as Partial<Settings>,
 };
@@ -219,14 +221,11 @@ export class Room {
   /** 7-2 bounty already paid for the hand on screen. */
   private bountyPaid = false;
   private online = new Map<string, number>();
-  /** When each player last went offline. */
-  private offlineAt = new Map<string, number>();
   /**
-   * Practice table: seats are given at once (no host), bots play only while a person plays with them,
-   * busted players get chips back, nothing goes in the ledger, and people who leave lose their seat.
+   * Practice game (in the browser): seats are given at once (no host), bots play only while the person
+   * plays with them, busted players get chips back, and nothing goes in the ledger.
    */
   practice = false;
-  private sweeper: ReturnType<typeof setInterval> | null = null;
   private chatId = 0;
   private lastChat = new Map<string, number>();
 
@@ -249,7 +248,7 @@ export class Room {
     return room;
   }
 
-  /** The practice table (kept in memory only: pass hooks without onSave / onHandDone). */
+  /** The practice game (in memory only: pass hooks without onSave / onHandDone). */
   static practice(hooks: RoomHooks = {}): Room {
     const s = mergeSettings(DEFAULT_SETTINGS, PRACTICE.settings as Record<string, unknown>);
     const room = new Room({ id: PRACTICE.id, adminKey: secret(), createdAt: Date.now(), settings: s }, hooks);
@@ -257,29 +256,7 @@ export class Room {
     for (const seat of PRACTICE.bots) room.addBot(seat);
     room.started = true;
     room.chat = [];
-    room.sweeper = setInterval(() => room.sweep(), 15_000);
-    room.sweeper.unref?.();
     return room;
-  }
-
-  /** Practice table: free the seats of people who have been gone a while, and forget spectators who left. */
-  sweep(now = Date.now()) {
-    let touched = false;
-    for (const p of [...this.players]) {
-      if (p.bot || this.isOnline(p.id)) continue;
-      if (!this.offlineAt.has(p.id)) { this.offlineAt.set(p.id, now); continue; }
-      if (now - this.offlineAt.get(p.id)! < PRACTICE.idleMs) continue;
-      if (p.status === "seated" && !p.leaving) {
-        p.leaving = true;
-        if (!this.inLiveHand(p)) this.settle();
-        touched = true;
-      } else if (p.status !== "seated") {
-        this.players.splice(this.players.indexOf(p), 1);
-        this.offlineAt.delete(p.id);
-        touched = true;
-      }
-    }
-    if (touched) { this.changed(); this.nudgeHand(); }
   }
 
   /** Rebuilds a room from a save. A hand that was running is cancelled: stacks go back to before it. */
@@ -331,12 +308,11 @@ export class Room {
   // ---------------- connections ----------------
   connect(id: string) {
     this.online.set(id, (this.online.get(id) ?? 0) + 1);
-    this.offlineAt.delete(id);
     this.changed(false);
   }
   disconnect(id: string) {
     const n = (this.online.get(id) ?? 1) - 1;
-    if (n <= 0) { this.online.delete(id); this.offlineAt.set(id, Date.now()); } else this.online.set(id, n);
+    if (n <= 0) this.online.delete(id); else this.online.set(id, n);
     this.changed(false);
   }
 
@@ -1032,8 +1008,6 @@ export class Room {
   dispose() {
     this.clearTimer();
     this.clearBotTimer();
-    if (this.sweeper) clearInterval(this.sweeper);
-    this.sweeper = null;
   }
 
   // ---------------- ledger ----------------
@@ -1077,4 +1051,14 @@ export class Room {
 
 function newTourney(): TourneyState {
   return { status: "registering", elapsedMs: 0, level: 0, entrants: 0, prizes: [], results: [] };
+}
+
+/** Checks an action sent by a browser. */
+export function parseAction(p: Record<string, unknown>): Action {
+  switch (p.type) {
+    case "fold": case "check": case "call": return { type: p.type };
+    case "raise":
+      if (typeof p.to === "number" && Number.isInteger(p.to) && p.to > 0) return { type: "raise", to: p.to };
+  }
+  throw new RoomError("badInput");
 }

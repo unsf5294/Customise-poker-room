@@ -20,7 +20,8 @@ The host shares a player link, approves seats, controls every chip change, and h
   - **Saving:** the room is saved after every change. If the server restarts mid-hand, that hand is cancelled, stacks go back to before it, and the game waits paused for the host.
   - **Also:** chat, spectators, ledger with CSV export, full hand history (host only), run it twice vote with a 15-second clock.
 - **M3 player screen — done.** React + Vite, served by the same server:
-  - **Start page** (`/`): create a game with the host password; shows the player link and the admin link.
+  - **Start page** (`/`): players open the practice game; the host signs in once with the host password and gets every game on the server as a card (status, players, hands, last activity) with Open admin view, Copy player link, Ledger CSV and Close, plus **New game**.
+  - **Practice game** (`/practice`): a private 3-seat table against 2 basic-strategy bots that runs entirely in the browser (the same game rules and table screen), so players can check their device without using the server.
   - **Table:** oval table for 2-10 seats with you at the bottom, cards, bets, pots and side pots, board (two boards when run twice), dealer button, action clock (green, then red for the time bank), winners and hand names.
   - **Betting:** fold / check / call, bet or raise with a slider, typed amount and Min, ½ pot, ¾ pot, Pot and All in buttons. Keys: F, C, R.
   - **Seat controls:** ask for a seat, cancel, sit out / I'm back, stand up, show cards after a hand, run it twice vote.
@@ -42,7 +43,7 @@ The host shares a player link, approves seats, controls every chip change, and h
 - **M6 PLO — done.** 4-card and 5-card Pot Limit Omaha play in the room: pot-limit raises, Omaha hand names, win chances, and fanned cards with a small suit under each rank so every card stays readable.
 - **Sit & Go tournaments — done.** Pick "Sit & Go tournament" when creating the game (or in Settings before anyone sits down):
   - **Registration:** entry is free (chips only): players ask for a seat and get the fixed starting stack.
-  - **Blind levels:** fully editable in Settings (small blind, big blind, ante, minutes for each level; add or remove levels; set every level to the same length; standard structure button). The level clock stops while the game is paused, and a new level starts with the next hand.
+  - **Blind levels:** a fixed structure: 3-minute levels from 10/20 to 75/150 with a big blind ante from 15/30/30, then 150/300/300 for 20 minutes, then 300/600/600 for the rest of the game. The big blind ante is dead money in the main pot. The level clock stops while the game is paused, and a new level starts with the next hand.
   - **During play:** players who are away are still dealt in and fold, as in any tournament. No rebuys or cashing out. Removing a player knocks them out.
   - **Finish:** knocked-out players get their place (the bigger stack at the start of the hand finishes higher when two go out together). The tournament bar shows the level, blinds, countdown, next level and players left, then the final places.
 - **M7 deployment — done.** See **[DEPLOY.md](DEPLOY.md)**: rent a Hong Kong server, point a domain at it, run one PowerShell command (`deploy/push.ps1`). It sets up Node, Caddy (automatic HTTPS), a locked-down service, nightly backups and a firewall.

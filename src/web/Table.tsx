@@ -1,5 +1,5 @@
 // The oval table: seats around the rail (you at the bottom), bets, board and pots in the middle.
-import { createContext, Fragment, useContext, useEffect, useState } from "react";
+import { createContext, Fragment, useContext, useEffect, useRef, useState } from "react";
 import { bestHand, holeCount } from "../engine/evaluate.ts";
 import { handName, preflopName } from "../engine/names.ts";
 import type { HandView, SeatView, TableView } from "../shared/protocol.ts";
@@ -31,6 +31,8 @@ export function currentBB(view: TableView) {
   const lvl = view.tournament ? view.tournament.levels[view.tournament.level] : null;
   return view.hand?.stakes.bigBlind ?? lvl?.bigBlind ?? view.settings.bigBlind;
 }
+
+const HOLD_MS = 500;
 
 /** What each player did last on this street ("" if nothing yet). */
 function streetActions(h: HandView | null): Record<number, string> {
@@ -71,15 +73,25 @@ export function Table({ view, serverNow, onSit, equity }: Props) {
   const h = view.hand;
   useTicker(!!view.turn || !!view.ritVote);
   // Press and hold a stack (your own; the host any) to see every amount in big blinds.
+  // Holding a stack for half a second switches every amount to big blinds; holding again switches back.
   const [inBB, setInBB] = useState(false);
+  const holdTimer = useRef<number | null>(null);
+  const cancelHold = () => { if (holdTimer.current != null) { clearTimeout(holdTimer.current); holdTimer.current = null; } };
+  const startHold = () => {
+    cancelHold();
+    holdTimer.current = window.setTimeout(() => { holdTimer.current = null; setInBB(v => !v); navigator.vibrate?.(15); }, HOLD_MS);
+  };
   useEffect(() => {
-    if (!inBB) return;
-    const off = () => setInBB(false);
-    window.addEventListener("pointerup", off);
-    window.addEventListener("pointercancel", off);
-    window.addEventListener("blur", off);
-    return () => { window.removeEventListener("pointerup", off); window.removeEventListener("pointercancel", off); window.removeEventListener("blur", off); };
-  }, [inBB]);
+    window.addEventListener("pointerup", cancelHold);
+    window.addEventListener("pointercancel", cancelHold);
+    window.addEventListener("blur", cancelHold);
+    return () => {
+      cancelHold();
+      window.removeEventListener("pointerup", cancelHold);
+      window.removeEventListener("pointercancel", cancelHold);
+      window.removeEventListener("blur", cancelHold);
+    };
+  }, []);
   const bb = currentBB(view);
   const fmt: Fmt = inBB && bb > 0 ? n => bbText(n, bb) : n => n.toLocaleString();
   const acts = streetActions(h);
@@ -115,7 +127,7 @@ export function Table({ view, serverNow, onSit, equity }: Props) {
             <div style={style} className="seat-spot">
               <Seat s={s} view={view} mine={s.playerId === view.you?.playerId} serverNow={serverNow} dealer={h?.button === seat}
                 eq={equity?.bySeat[seat]} lead={!!equity && equity.bySeat[seat] === Math.max(...Object.values(equity.bySeat))}
-                onHold={s.playerId === view.you?.playerId || view.isAdmin ? () => setInBB(true) : undefined}
+                onHold={s.playerId === view.you?.playerId || view.isAdmin ? startHold : undefined}
                 act={acts[seat]} />
             </div>
             {(s.bet > 0 || acts[seat]) && (

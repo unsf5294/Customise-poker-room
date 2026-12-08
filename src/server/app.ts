@@ -5,10 +5,9 @@ import { extname, resolve } from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { Server, type Socket } from "socket.io";
-import type { Action } from "../engine/hand.ts";
 import { type Ack, ERRORS } from "../shared/protocol.ts";
 import { safeEqual } from "./ids.ts";
-import { PRACTICE, Room, RoomError, type RoomHooks } from "./room.ts";
+import { parseAction, Room, RoomError, type RoomHooks } from "./room.ts";
 import type { Store } from "./store.ts";
 import { type Viewer, viewFor } from "./view.ts";
 
@@ -79,14 +78,6 @@ export async function buildServer(opts: ServerOptions) {
     }
     return room;
   }
-
-  // The practice table is always there, in memory only (nothing saved, no hand history).
-  const practice = Room.practice({
-    ...opts.roomHooks,
-    onChange: () => markDirty(PRACTICE.id),
-    onChat: msg => { for (const s of viewers.get(PRACTICE.id) ?? []) s.emit("chat", msg); },
-  });
-  rooms.set(PRACTICE.id, practice);
 
   function createRoom(settings: Record<string, unknown>): Room {
     let id = "";
@@ -260,6 +251,7 @@ export async function buildServer(opts: ServerOptions) {
   app.get("/", page);
   app.get("/g/:id", page);
   app.get("/admin/:id", page);
+  app.get("/practice", page); // the practice game runs in the browser
 
   // ---------- Socket.IO ----------
   const io = new Server(app.server, {
@@ -378,11 +370,3 @@ export async function buildServer(opts: ServerOptions) {
   return { app, io, rooms, getRoom };
 }
 
-function parseAction(p: Record<string, unknown>): Action {
-  switch (p.type) {
-    case "fold": case "check": case "call": return { type: p.type };
-    case "raise":
-      if (typeof p.to === "number" && Number.isInteger(p.to) && p.to > 0) return { type: "raise", to: p.to };
-  }
-  throw new RoomError("badInput");
-}

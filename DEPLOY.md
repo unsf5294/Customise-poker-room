@@ -208,5 +208,5 @@ systemctl start poker-room
 **Players keep reconnecting on mobile.** The app falls back to slower plain web requests when WebSockets fail, and keeps each player's seat, so short drops are harmless. If it happens all the time, test the route as in step 6.
 
 **Forgot the admin link.**
-- **Same browser:** the start page lists games created in that browser under "Your games".
+- **Start page:** sign in with the host password to see every game on the server, with its admin link.
 - **Otherwise:** create a new game.
